@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node --check api/submit.js"
+    "check": "node --check api/submit.js && node --check api/health.js"
   },
   "dependencies": {
     "googleapis": "^144.0.0"

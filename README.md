@@ -1,6 +1,6 @@
 # Tự Học Lab
 
-Project triển khai trực tiếp lên **Vercel**. Giao diện chính nằm trong `index.html`; phần kết nối Google Sheets nằm trong `api/submit.js`.
+Project triển khai trực tiếp lên **Vercel**. Giao diện chính nằm trong `index.html`; API ghi kết quả nằm trong `api/submit.js`; endpoint chẩn đoán kết nối nằm trong `api/health.js`.
 
 ## Cấu trúc project
 
@@ -8,7 +8,8 @@ Project triển khai trực tiếp lên **Vercel**. Giao diện chính nằm tro
 Tự Học Lab/
 ├── index.html              # Website bài test
 ├── api/
-│   └── submit.js           # Vercel Node.js Function ghi Google Sheets
+│   ├── submit.js           # Vercel Node.js Function ghi/cập nhật kết quả
+│   └── health.js           # Endpoint kiểm tra kết nối và quyền Google Sheets
 ├── package.json            # npm dependencies
 ├── .env.example            # Tên các biến môi trường mẫu (không chứa secret)
 ├── .gitignore
@@ -83,6 +84,7 @@ python -c "import json; print(json.dumps(json.load(open('service-account.json', 
 6. Framework Preset chọn **Other** nếu Vercel không tự nhận diện.
 7. Không cần Build Command riêng. Vercel sẽ cài package `googleapis` từ `package.json` và nhận diện `api/submit.js` là Serverless Function.
 8. Deploy.
+9. Mở `https://TEN-MIEN-CUA-BAN.vercel.app/api/health` để xác nhận cấu hình. Khi `"ok": true`, mới thực hiện test gửi kết quả.
 
 ### Cách B — Deploy bằng terminal
 
@@ -116,21 +118,74 @@ Mỗi khi sửa code và push lên GitHub (hoặc chạy deploy lại bằng CLI
 - Khác thiết bị: nếu học viên dùng cùng email, API có thể đối chiếu email khi email được cung cấp và đánh dấu lượt lặp lại.
 - Nếu học viên đổi thiết bị, xóa dữ liệu trình duyệt và không cung cấp email thì không có cách chắc chắn biết đó là cùng một người. Đây là giới hạn của việc không yêu cầu đăng nhập.
 
-## 6. Kiểm tra sau khi deploy
+## 6. Kiểm tra kết nối API và Google Sheets
 
-1. Mở website bằng domain Vercel.
-2. Hoàn thành cả 5 nhóm câu hỏi.
-3. Mở spreadsheet và kiểm tra tab `Website` có một dòng mới.
-4. Quay lại website, nhập email ở bước quà. Kiểm tra cột Email được cập nhật ở dòng vừa tạo, không xuất hiện dòng thứ hai.
-5. Làm lại bài test để kiểm tra có dòng mới và cột `Lần làm thứ` / `Lượt lặp lại?` được cập nhật.
+Sau khi deploy và cấu hình Environment Variables, mở đường dẫn sau trên trình duyệt (thay bằng domain Vercel thật của bạn):
 
-Nếu không ghi được dữ liệu, mở **Vercel → Project → Logs → Functions** và kiểm tra log của `/api/submit`. Các lỗi thường gặp:
+```text
+https://TEN-MIEN-CUA-BAN.vercel.app/api/health
+```
 
-- JSON key không đầy đủ hoặc bị dán thiếu vào `GOOGLE_SERVICE_ACCOUNT_JSON`.
-- Chưa bật Google Sheets API trong Google Cloud.
-- Chưa chia sẻ spreadsheet cho `client_email` của Service Account với quyền Editor.
-- Dán sai Spreadsheet ID hoặc tên tab.
-- Sửa Environment Variables nhưng chưa redeploy.
+Endpoint GET `/api/health` kiểm tra lần lượt:
+
+- Function có chạy hay không.
+- Ba Environment Variables có tồn tại hay không (không trả về giá trị bí mật).
+- JSON Service Account có hợp lệ và đủ trường hay không.
+- Google có chấp nhận xác thực hay không.
+- Service Account có đọc được đúng spreadsheet hay không.
+- Service Account có quyền chỉnh sửa hay không (kiểm tra bằng cách ghi lại đúng giá trị frozen-row hiện có, không thay đổi dữ liệu trong sheet).
+- Tab `Website` và hàng tiêu đề đã tồn tại hay chưa. Nếu chưa có, API sẽ tự tạo khi lưu lượt test đầu tiên.
+
+### Kết quả kết nối thành công
+
+Bạn cần nhận JSON có `"ok": true` và các giá trị sau đều là `true`:
+
+```json
+{
+  "ok": true,
+  "checks": {
+    "function": true,
+    "environment": {
+      "GOOGLE_SERVICE_ACCOUNT_JSON": true,
+      "GOOGLE_SPREADSHEET_ID": true,
+      "GOOGLE_SHEET_TAB": true
+    },
+    "credentialsJsonValid": true,
+    "serviceAccountFieldsValid": true,
+    "googleAuthentication": true,
+    "spreadsheetReadable": true,
+    "spreadsheetWritable": true
+  }
+}
+```
+
+Đây là các trường minh họa cần đối chiếu; phản hồi thực tế còn có `requestId`, tên spreadsheet và trạng thái tab. `targetTabExists: false` không phải lỗi nếu tab chưa được tạo — API sẽ tạo tab `Website` ở lần lưu đầu.
+
+### Nếu `ok: false`, xử lý theo `errorCode`
+
+| errorCode | Nguyên nhân / cách xử lý |
+|---|---|
+| `MISSING_SERVICE_ACCOUNT_JSON` | Chưa khai báo biến `GOOGLE_SERVICE_ACCOUNT_JSON` trong môi trường deployment đang mở. |
+| `INVALID_SERVICE_ACCOUNT_JSON` | Dán JSON sai định dạng. Copy nguyên file JSON tải trực tiếp từ Google Cloud. |
+| `INVALID_SERVICE_ACCOUNT_FIELDS` | JSON không phải key của Service Account hoặc thiếu `type`, `client_email`, `private_key`. |
+| `GOOGLE_CREDENTIALS_INVALID` / `GOOGLE_AUTH_FAILED` | Key đã bị thu hồi, sai key, hoặc private key bị biến dạng. Tạo key mới và cập nhật Vercel. |
+| `SHEETS_API_NOT_ENABLED` | Bật **Google Sheets API** trong đúng Cloud Project ghi ở `project_id` của JSON Service Account. |
+| `SHEET_PERMISSION_DENIED` | Kiểm tra đúng `client_email` của JSON mới đã được Share đúng spreadsheet với quyền **Editor**. |
+| `SPREADSHEET_NOT_FOUND_OR_NOT_SHARED` | Kiểm tra Spreadsheet ID và quyền chia sẻ. Google đôi khi trả 404 nếu tài khoản không có quyền truy cập file. |
+
+**Cách dán JSON vào Vercel:** mở file key JSON vừa tải, copy toàn bộ từ `{` đến `}` và dán nguyên vào Value của `GOOGLE_SERVICE_ACCOUNT_JSON`. Không tự viết lại JSON, không thêm dấu `\` ở cuối dòng, không bọc toàn bộ bằng một cặp dấu nháy và không gửi key vào chat. Các chuỗi `\n` bên trong trường `private_key` của file JSON gốc là bình thường; không tự thay chúng thành xuống dòng thật bên trong chuỗi JSON.
+
+Sau khi thay Environment Variables hoặc tạo key mới, bấm **Redeploy** để deployment lấy giá trị mới. Đảm bảo bạn đang mở domain của đúng deployment và chọn đúng môi trường Production/Preview khi khai báo biến.
+
+### Test luồng ghi thật
+
+1. Trước tiên, phải có `/api/health` trả `"ok": true`.
+2. Mở website, hoàn thành cả 5 nhóm câu hỏi.
+3. Kiểm tra tab `Website` có một dòng mới.
+4. Nhập email tại bước quà; kiểm tra email được cập nhật vào dòng đó, không tạo dòng khác. Có thể bỏ qua email để xác minh cột Email để trống.
+5. Làm lại bài test để xác minh dòng mới và cờ lượt lặp lại.
+
+Nếu health check báo lỗi, mở Vercel → Project → **Logs / Runtime Logs**, lọc function `/api/health` hoặc `/api/submit`. Dùng `requestId` trong JSON để đối chiếu đúng lần gọi. Chỉ gửi lại cho người hỗ trợ phần JSON phản hồi đã loại bỏ mọi thông tin nhạy cảm; tuyệt đối không gửi private key, access token hay toàn bộ Service Account JSON.
 
 ## 7. Các cột trong Google Sheets
 

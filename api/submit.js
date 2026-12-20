@@ -39,7 +39,19 @@ async function getSheets() {
     throw new Error('Missing GOOGLE_SERVICE_ACCOUNT_JSON environment variable.');
   }
 
-  const credentials = JSON.parse(rawCredentials);
+  let credentials;
+  try {
+    credentials = JSON.parse(rawCredentials);
+    // Handle environments where the private key was pasted with literal \\n sequences.
+    if (credentials && typeof credentials.private_key === 'string') {
+      credentials.private_key = credentials.private_key.replace(/\\n/g, '\n');
+    }
+  } catch (error) {
+    throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON. Copy the complete downloaded service-account JSON file into Vercel without extra backslashes or quote wrappers.');
+  }
+  if (!credentials || credentials.type !== 'service_account' || !credentials.client_email || !credentials.private_key) {
+    throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is missing type, client_email, or private_key.');
+  }
   const auth = new google.auth.GoogleAuth({
     credentials,
     scopes: ['https://www.googleapis.com/auth/spreadsheets'],
@@ -205,8 +217,41 @@ function makeResultRow({ timestamp, attemptId, visitorId, email, attemptNo, scor
   ];
 }
 
-function sendError(res, statusCode, message) {
-  return res.status(statusCode).json({ ok: false, error: message });
+
+function classifyGoogleError(error) {
+  const status = Number(error && (error.response && error.response.status || error.code)) || 0;
+  const message = String(error && error.message || '').toLowerCase();
+  const reason = String(error && error.errors && error.errors[0] && error.errors[0].reason || '').toLowerCase();
+  const combined = `${message} ${reason}`;
+  if (/invalid_grant|invalid jwt|signature|private key|no key found|invalid pem/.test(combined)) {
+    return { code: 'GOOGLE_CREDENTIALS_INVALID', message: 'Google từ chối Service Account key. Hãy thay bằng JSON key mới trên Vercel và redeploy.' };
+  }
+  if (/missing google_service_account_json/.test(message)) {
+    return { code: 'MISSING_SERVICE_ACCOUNT_JSON', message: 'Vercel chưa có GOOGLE_SERVICE_ACCOUNT_JSON trong môi trường deployment này.' };
+  }
+  if (/not valid json/.test(message)) {
+    return { code: 'INVALID_SERVICE_ACCOUNT_JSON', message: 'GOOGLE_SERVICE_ACCOUNT_JSON không hợp lệ. Hãy dán nguyên file JSON key mới, không thêm dấu gạch chéo cuối dòng.' };
+  }
+  if (/missing type, client_email, or private_key/.test(message)) {
+    return { code: 'INVALID_SERVICE_ACCOUNT_FIELDS', message: 'JSON không phải key Service Account hợp lệ hoặc thiếu type, client_email, private_key.' };
+  }
+  if (status === 403 && /accessnotconfigured|has not been used|disabled|not enabled|service_disabled/.test(combined)) {
+    return { code: 'SHEETS_API_NOT_ENABLED', message: 'Google Sheets API chưa được bật trong đúng Google Cloud Project của Service Account.' };
+  }
+  if (status === 403) {
+    return { code: 'SHEET_PERMISSION_DENIED', message: 'Service Account chưa có quyền Editor trên spreadsheet này. Kiểm tra client_email và quyền chia sẻ.' };
+  }
+  if (status === 404) {
+    return { code: 'SPREADSHEET_NOT_FOUND_OR_NOT_SHARED', message: 'Không tìm thấy spreadsheet hoặc Service Account chưa được chia sẻ đúng file. Kiểm tra Spreadsheet ID và quyền Editor.' };
+  }
+  if (status === 401) {
+    return { code: 'GOOGLE_AUTH_FAILED', message: 'Google từ chối xác thực Service Account. Hãy thay bằng JSON key mới và redeploy.' };
+  }
+  return { code: status ? `GOOGLE_API_${status}` : 'GOOGLE_CONNECTION_FAILED', message: 'Chưa kết nối được Google Sheets. Mở /api/health để xem bước kiểm tra bị lỗi.' };
+}
+
+function sendError(res, statusCode, message, errorCode) {
+  return res.status(statusCode).json({ ok: false, error: message, ...(errorCode ? { errorCode } : {}) });
 }
 
 module.exports = async (req, res) => {
@@ -358,11 +403,17 @@ module.exports = async (req, res) => {
 
     return sendError(res, 400, 'Yêu cầu không được hỗ trợ.');
   } catch (error) {
-    console.error('Tự Học Lab Sheets API error:', error);
-    return sendError(
-      res,
-      500,
-      'Máy chủ chưa thể ghi dữ liệu vào Google Sheets. Hãy kiểm tra Environment Variables và quyền Editor của Service Account.',
-    );
+    const requestId = `submit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const classified = classifyGoogleError(error);
+    console.error(JSON.stringify({
+      event: 'tu_hoc_lab_sheets_api_error',
+      requestId,
+      errorCode: classified.code,
+      message: String(error && error.message || 'Unknown error').slice(0, 1200),
+      googleStatus: error && error.response && error.response.status || null,
+      googleCode: error && error.code || null,
+      googleReason: error && error.errors && error.errors[0] && error.errors[0].reason || null,
+    }));
+    return sendError(res, 503, classified.message, classified.code);
   }
 };
