@@ -9,7 +9,9 @@ Tự Học Lab/
 ├── index.html              # Website bài test
 ├── api/
 │   ├── submit.js           # Vercel Node.js Function ghi/cập nhật kết quả
-│   └── health.js           # Endpoint kiểm tra kết nối và quyền Google Sheets
+│   └── health.js           # Kiểm tra kết nối; đồng thời áp dụng giao diện sáng cho Sheet
+├── lib/
+│   └── light-sheet-design.js # Bộ định dạng Google Sheets màu sáng
 ├── package.json            # npm dependencies
 ├── .env.example            # Tên các biến môi trường mẫu (không chứa secret)
 ├── .gitignore
@@ -24,7 +26,7 @@ Spreadsheet đích:
 
 Tên tab được sử dụng: `Website`.
 
-Nếu tab `Website` chưa tồn tại, API sẽ tự tạo tab, thêm 29 cột tiêu đề, cố định hàng đầu, bật bộ lọc và định dạng hàng tiêu đề. Nếu tab đã tồn tại và có dữ liệu, API giữ nguyên nội dung hiện có.
+Nếu tab `Website` chưa tồn tại, API sẽ tự tạo tab và 29 cột tiêu đề. Sau khi deploy phiên bản này, lần đầu bạn mở `/api/health`, API sẽ tự áp dụng lại giao diện sáng cho tab đang có. Quá trình này chỉ thay đổi định dạng (màu nền, chữ, độ rộng cột, hàng cố định, bộ lọc và màu đánh dấu), không xóa hoặc ghi đè dữ liệu trong các ô.
 
 ## 2. Tạo Google Service Account
 
@@ -120,13 +122,13 @@ Mỗi khi sửa code và push lên GitHub (hoặc chạy deploy lại bằng CLI
 
 ## 6. Kiểm tra kết nối API và Google Sheets
 
-Sau khi deploy và cấu hình Environment Variables, mở đường dẫn sau trên trình duyệt (thay bằng domain Vercel thật của bạn):
+Sau khi deploy phiên bản mới và cấu hình Environment Variables, mở đường dẫn sau trên trình duyệt (thay bằng domain Vercel thật của bạn). Chỉ cần mở một lần để định dạng lại tab hiện có; có thể tải lại trang để xác nhận `sheetDesign.applied` là `true` (việc áp dụng lại vẫn an toàn cho dữ liệu):
 
 ```text
 https://TEN-MIEN-CUA-BAN.vercel.app/api/health
 ```
 
-Endpoint GET `/api/health` kiểm tra lần lượt:
+Endpoint GET `/api/health` kiểm tra lần lượt và, khi tab `Website` đã có hàng tiêu đề, tự áp dụng giao diện sáng (không thay đổi nội dung ô):
 
 - Function có chạy hay không.
 - Ba Environment Variables có tồn tại hay không (không trả về giá trị bí mật).
@@ -134,11 +136,12 @@ Endpoint GET `/api/health` kiểm tra lần lượt:
 - Google có chấp nhận xác thực hay không.
 - Service Account có đọc được đúng spreadsheet hay không.
 - Service Account có quyền chỉnh sửa hay không (kiểm tra bằng cách ghi lại đúng giá trị frozen-row hiện có, không thay đổi dữ liệu trong sheet).
-- Tab `Website` và hàng tiêu đề đã tồn tại hay chưa. Nếu chưa có, API sẽ tự tạo khi lưu lượt test đầu tiên.
+- Tab `Website` và hàng tiêu đề đã tồn tại hay chưa.
+- Định dạng sáng đã được áp dụng hay chưa (`sheetDesignApplied`).
 
 ### Kết quả kết nối thành công
 
-Bạn cần nhận JSON có `"ok": true` và các giá trị sau đều là `true`:
+Bạn cần nhận JSON có `"ok": true`. Khi tab Website đã tồn tại và có header, kết quả còn cần có `"sheetDesign": { "applied": true }` (hoặc `checks.sheetDesignApplied: true`):
 
 ```json
 {
@@ -189,7 +192,7 @@ Nếu health check báo lỗi, mở Vercel → Project → **Logs / Runtime Logs
 
 ## 7. Các cột trong Google Sheets
 
-Tab `Website` có 29 cột: thời gian, mã lượt, mã người dùng ẩn danh, email, số thứ tự lượt làm, cờ lượt lặp lại, tổng câu đã chọn, nút thắt ưu tiên, 5 cột điểm theo nhóm, 15 cột câu trả lời và trạng thái lưu.
+Tab `Website` có 29 cột: thời gian, mã lượt, mã người dùng ẩn danh, email, số thứ tự lượt làm, cờ lượt lặp lại, tổng câu đã chọn, nút thắt ưu tiên, 5 cột điểm theo nhóm, 15 cột câu trả lời và trạng thái lưu. Giao diện mới dùng header xanh pastel, chữ xanh than, hàng dữ liệu trắng/xanh rất nhạt xen kẽ, cột có độ rộng riêng, hàng đầu được cố định, bộ lọc, điểm có thang màu dịu, lượt lặp lại màu vàng nhạt và trạng thái đã lưu màu xanh lá nhạt.
 
 ## Bảo mật và quyền riêng tư
 

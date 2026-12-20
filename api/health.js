@@ -1,4 +1,5 @@
 const { google } = require('googleapis');
+const { applyLightSheetDesign } = require('../lib/light-sheet-design');
 
 const SPREADSHEET_ID = process.env.GOOGLE_SPREADSHEET_ID || '';
 const TAB_NAME = process.env.GOOGLE_SHEET_TAB || 'Website';
@@ -90,6 +91,7 @@ module.exports = async (req, res) => {
     spreadsheetWritable: false,
     targetTabExists: false,
     targetTabHeaderExists: false,
+    sheetDesignApplied: false,
   };
 
   try {
@@ -154,6 +156,18 @@ module.exports = async (req, res) => {
       checks.targetTabHeaderExists = Boolean(
         header.data.values && header.data.values[0] && header.data.values[0].length,
       );
+
+      // Visiting /api/health after redeploy also refreshes the existing tab's
+      // presentation. This changes formatting only; all cell values remain intact.
+      if (checks.targetTabHeaderExists) {
+        const design = await applyLightSheetDesign(
+          sheets,
+          SPREADSHEET_ID,
+          targetSheet.properties.sheetId,
+          TAB_NAME,
+        );
+        checks.sheetDesignApplied = Boolean(design.applied);
+      }
     }
 
     // Verify write permission without changing any sheet data: rewrite its existing frozen-row count.
@@ -189,6 +203,11 @@ module.exports = async (req, res) => {
         title: spreadsheetTitle,
         idSuffix: SPREADSHEET_ID.slice(-6),
       },
+      sheetDesign: {
+        applied: checks.sheetDesignApplied,
+        name: 'Tự Học Lab · Light Blue',
+        note: 'Chỉ thay đổi định dạng, không thay đổi dữ liệu.',
+      },
       targetTab: {
         name: TAB_NAME,
         exists: checks.targetTabExists,
@@ -199,7 +218,9 @@ module.exports = async (req, res) => {
       },
       checks,
       message: ok
-        ? 'Kết nối Google Sheets và quyền chỉnh sửa đã hoạt động. Có thể thử gửi một lượt bài test.'
+        ? (checks.sheetDesignApplied
+          ? 'Kết nối Google Sheets thành công. Tab Website đã được chuyển sang giao diện sáng; dữ liệu hiện có được giữ nguyên.'
+          : 'Kết nối Google Sheets và quyền chỉnh sửa đã hoạt động. Tab chưa được định dạng vì chưa có hàng tiêu đề.')
         : 'Đọc được spreadsheet nhưng chưa xác nhận được quyền chỉnh sửa.',
     });
   } catch (error) {

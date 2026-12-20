@@ -1,4 +1,5 @@
 const { google } = require('googleapis');
+const { applyLightSheetDesign } = require('../lib/light-sheet-design');
 
 const SPREADSHEET_ID = process.env.GOOGLE_SPREADSHEET_ID || '1FxPRYdm5_PhLyQkMgyEpypOkF8vjdvsqeO0AMT-QibM';
 const TAB_NAME = process.env.GOOGLE_SHEET_TAB || 'Website';
@@ -104,70 +105,7 @@ async function ensureTab(sheets) {
       valueInputOption: 'RAW',
       requestBody: { values: [HEADERS] },
     });
-
-    const sheetId = sheet.properties.sheetId;
-    await sheets.spreadsheets.batchUpdate({
-      spreadsheetId: SPREADSHEET_ID,
-      requestBody: {
-        requests: [
-          {
-            updateSheetProperties: {
-              properties: { sheetId, gridProperties: { frozenRowCount: 1 } },
-              fields: 'gridProperties.frozenRowCount',
-            },
-          },
-          {
-            repeatCell: {
-              range: { sheetId, startRowIndex: 0, endRowIndex: 1 },
-              cell: {
-                userEnteredFormat: {
-                  backgroundColor: { red: 0.12, green: 0.20, blue: 0.29 },
-                  textFormat: {
-                    foregroundColor: { red: 1, green: 1, blue: 1 },
-                    bold: true,
-                  },
-                  horizontalAlignment: 'CENTER',
-                  verticalAlignment: 'MIDDLE',
-                  wrapStrategy: 'WRAP',
-                },
-              },
-              fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy)',
-            },
-          },
-          {
-            setBasicFilter: {
-              filter: { range: { sheetId, startRowIndex: 0, endColumnIndex: HEADERS.length } },
-            },
-          },
-          {
-            autoResizeDimensions: {
-              dimensions: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: HEADERS.length },
-            },
-          },
-          {
-            updateDimensionProperties: {
-              range: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 1 },
-              properties: { pixelSize: 185 },
-              fields: 'pixelSize',
-            },
-          },
-          {
-            updateDimensionProperties: {
-              range: { sheetId, dimension: 'COLUMNS', startIndex: 1, endIndex: 4 },
-              properties: { pixelSize: 190 },
-              fields: 'pixelSize',
-            },
-          },
-          {
-            updateDimensionProperties: {
-              range: { sheetId, dimension: 'COLUMNS', startIndex: 7, endIndex: 8 },
-              properties: { pixelSize: 190 },
-              fields: 'pixelSize',
-            },
-          },
-        ],
-      },
-    });
+    await applyLightSheetDesign(sheets, SPREADSHEET_ID, sheet.properties.sheetId, TAB_NAME);
   }
 
   return sheet;
