@@ -145,7 +145,7 @@ Mỗi khi sửa code và push lên GitHub (hoặc chạy deploy lại bằng CLI
 4. Nếu học viên đổi “Nút thắt ưu tiên” trong lúc xem kết quả, dòng của lượt đó được cập nhật theo mốc thời gian hoàn thành.
 5. Ở bước quà, học viên điền tên (không bắt buộc) và email. Khi bấm **Nhận hai món quà**, website lưu kết quả (nếu chưa xong) rồi gửi `action: "saveEmail"` tới `/api/submit`.
 6. API ghi ngày đăng ký, email và tên vào tab `Email nhận quà` (email trùng thì cập nhật dòng cũ).
-7. Ngay sau khi lưu thành công, trang cuối hiện nút **Tải Playbook** (file `Tu-Hoc-Lab-Playbook-5-Nut-That.pdf`) và **Vào nhóm Telegram** (`https://t.me/+clKv-4U3emRlZTJl`).
+7. Ngay sau khi lưu thành công, trang cuối hiện nút **Tải Playbook** (file `Tu-Hoc-Lab-Playbook-5-Nut-That.pdf`) và **Vào nhóm Telegram** (`https://t.me/+M4OiPWxMZzxlYjI9`).
 
 ## 6. Kiểm tra kết nối API và Google Sheets
 
