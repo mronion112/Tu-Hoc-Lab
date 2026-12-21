@@ -1,8 +1,8 @@
 const { google } = require('googleapis');
-const { applyLightSheetDesign } = require('../lib/light-sheet-design');
+const { QUIZ_TAB, EMAIL_TAB } = require('../lib/sheet-schema');
+const { ensureTabs, applySheetDesign } = require('../lib/sheet-design');
 
 const SPREADSHEET_ID = process.env.GOOGLE_SPREADSHEET_ID || '';
-const TAB_NAME = process.env.GOOGLE_SHEET_TAB || 'Website';
 
 function classifyGoogleError(error) {
   const status = Number(error && (error.response && error.response.status || error.code)) || 0;
@@ -82,15 +82,16 @@ module.exports = async (req, res) => {
     environment: {
       GOOGLE_SERVICE_ACCOUNT_JSON: Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_JSON),
       GOOGLE_SPREADSHEET_ID: Boolean(SPREADSHEET_ID),
-      GOOGLE_SHEET_TAB: Boolean(TAB_NAME),
     },
     credentialsJsonValid: false,
     serviceAccountFieldsValid: false,
     googleAuthentication: false,
     spreadsheetReadable: false,
     spreadsheetWritable: false,
-    targetTabExists: false,
-    targetTabHeaderExists: false,
+    quizTabExists: false,
+    quizHeaderExists: false,
+    emailTabExists: false,
+    emailHeaderExists: false,
     sheetDesignApplied: false,
   };
 
@@ -144,34 +145,22 @@ module.exports = async (req, res) => {
     checks.spreadsheetReadable = true;
 
     const spreadsheetTitle = metadata.data.properties && metadata.data.properties.title || null;
-    const allSheets = metadata.data.sheets || [];
-    const targetSheet = allSheets.find((item) => item.properties && item.properties.title === TAB_NAME);
-    checks.targetTabExists = Boolean(targetSheet);
 
-    if (targetSheet) {
-      const header = await sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_ID,
-        range: `'${TAB_NAME.replace(/'/g, "''")}'!A1:AC1`,
-      });
-      checks.targetTabHeaderExists = Boolean(
-        header.data.values && header.data.values[0] && header.data.values[0].length,
-      );
+    // Creates missing tabs/headers if needed, then refreshes the template styling.
+    // Cell values are never changed; existing data rows stay intact.
+    const targets = await ensureTabs(sheets, SPREADSHEET_ID);
+    const quizTarget = targets.find((target) => target.title === QUIZ_TAB);
+    const emailTarget = targets.find((target) => target.title === EMAIL_TAB);
+    checks.quizTabExists = Boolean(quizTarget);
+    checks.quizHeaderExists = Boolean(quizTarget);
+    checks.emailTabExists = Boolean(emailTarget);
+    checks.emailHeaderExists = Boolean(emailTarget);
 
-      // Visiting /api/health after redeploy also refreshes the existing tab's
-      // presentation. This changes formatting only; all cell values remain intact.
-      if (checks.targetTabHeaderExists) {
-        const design = await applyLightSheetDesign(
-          sheets,
-          SPREADSHEET_ID,
-          targetSheet.properties.sheetId,
-          TAB_NAME,
-        );
-        checks.sheetDesignApplied = Boolean(design.applied);
-      }
-    }
+    const design = await applySheetDesign(sheets, SPREADSHEET_ID, targets);
+    checks.sheetDesignApplied = Boolean(design.applied);
 
     // Verify write permission without changing any sheet data: rewrite its existing frozen-row count.
-    const probeSheet = allSheets[0];
+    const probeSheet = metadata.data.sheets && metadata.data.sheets[0];
     if (probeSheet && probeSheet.properties && Number.isInteger(probeSheet.properties.sheetId)) {
       const frozenRows = Number(
         probeSheet.properties.gridProperties && probeSheet.properties.gridProperties.frozenRowCount || 0,
@@ -205,22 +194,25 @@ module.exports = async (req, res) => {
       },
       sheetDesign: {
         applied: checks.sheetDesignApplied,
-        name: 'Tự Học Lab · Light Blue',
-        note: 'Chỉ thay đổi định dạng, không thay đổi dữ liệu.',
+        name: 'Tự Học Lab · Playbook Blue & Rose',
+        sheets: design.sheets,
+        note: 'Chỉ thay đổi định dạng và hàng tiêu đề theo mẫu báo cáo; dữ liệu hiện có được giữ nguyên.',
       },
-      targetTab: {
-        name: TAB_NAME,
-        exists: checks.targetTabExists,
-        headerExists: checks.targetTabHeaderExists,
-        note: checks.targetTabExists
-          ? (checks.targetTabHeaderExists ? 'Tab và hàng tiêu đề đã tồn tại.' : 'Tab tồn tại nhưng chưa có tiêu đề; API sẽ khởi tạo khi lưu kết quả.')
-          : `Tab ${TAB_NAME} chưa tồn tại; API sẽ tự tạo khi lưu kết quả đầu tiên.`,
+      tabs: {
+        quiz: {
+          name: QUIZ_TAB,
+          existed: Boolean(quizTarget && quizTarget.existed),
+          headersReady: checks.quizHeaderExists,
+        },
+        email: {
+          name: EMAIL_TAB,
+          existed: Boolean(emailTarget && emailTarget.existed),
+          headersReady: checks.emailHeaderExists,
+        },
       },
       checks,
       message: ok
-        ? (checks.sheetDesignApplied
-          ? 'Kết nối Google Sheets thành công. Tab Website đã được chuyển sang giao diện sáng; dữ liệu hiện có được giữ nguyên.'
-          : 'Kết nối Google Sheets và quyền chỉnh sửa đã hoạt động. Tab chưa được định dạng vì chưa có hàng tiêu đề.')
+        ? 'Kết nối Google Sheets thành công. Hai tab Bài test hoàn thành và Email nhận quà đã sẵn sàng theo mẫu báo cáo; dữ liệu hiện có được giữ nguyên.'
         : 'Đọc được spreadsheet nhưng chưa xác nhận được quyền chỉnh sửa.',
     });
   } catch (error) {

@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node --check api/submit.js && node --check api/health.js && node --check lib/light-sheet-design.js"
+    "check": "node --check api/submit.js && node --check api/health.js && node --check lib/sheet-schema.js && node --check lib/sheet-design.js"
   },
   "dependencies": {
     "googleapis": "^144.0.0"

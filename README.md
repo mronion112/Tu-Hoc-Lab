@@ -1,19 +1,21 @@
 # Tự Học Lab
 
-Project triển khai trực tiếp lên **Vercel**. Giao diện chính nằm trong `index.html`; API ghi kết quả nằm trong `api/submit.js`; endpoint chẩn đoán kết nối nằm trong `api/health.js`.
+Project triển khai trực tiếp lên **Vercel**. Giao diện chính nằm trong `index.html`; API ghi kết quả nằm trong `api/submit.js`; endpoint chẩn đoán và thiết lập bảng tính nằm trong `api/health.js`.
 
 ## Cấu trúc project
 
 ```text
 Tự Học Lab/
-├── index.html              # Website bài test
+├── index.html                          # Website bài test
+├── Tu-Hoc-Lab-Playbook-5-Nut-That.pdf  # Playbook tải về ở trang cuối
 ├── api/
-│   ├── submit.js           # Vercel Node.js Function ghi/cập nhật kết quả
-│   └── health.js           # Kiểm tra kết nối; đồng thời áp dụng giao diện sáng cho Sheet
+│   ├── submit.js                       # Vercel Node.js Function ghi kết quả và email
+│   └── health.js                       # Kiểm tra kết nối; tạo/định dạng 2 tab theo mẫu
 ├── lib/
-│   └── light-sheet-design.js # Bộ định dạng Google Sheets màu sáng
-├── package.json            # npm dependencies
-├── .env.example            # Tên các biến môi trường mẫu (không chứa secret)
+│   ├── sheet-schema.js                 # Tên tab, tiêu đề cột, 5 nhóm và 15 câu hỏi
+│   └── sheet-design.js                 # Tạo tab và định dạng theo mẫu báo cáo
+├── package.json                        # npm dependencies
+├── .env.example                        # Tên các biến môi trường mẫu (không chứa secret)
 ├── .gitignore
 └── README.md
 ```
@@ -24,13 +26,44 @@ Spreadsheet đích:
 
 `https://docs.google.com/spreadsheets/d/1FxPRYdm5_PhLyQkMgyEpypOkF8vjdvsqeO0AMT-QibM/edit`
 
-Tên tab được sử dụng: `Website`.
+Bảng tính dùng 2 tab theo mẫu `tu-hoc-lab-mau-bao-cao-quiz.xlsx`:
 
-Nếu tab `Website` chưa tồn tại, API sẽ tự tạo tab và 29 cột tiêu đề. Sau khi deploy phiên bản này, lần đầu bạn mở `/api/health`, API sẽ tự áp dụng lại giao diện sáng cho tab đang có. Quá trình này chỉ thay đổi định dạng (màu nền, chữ, độ rộng cột, hàng cố định, bộ lọc và màu đánh dấu), không xóa hoặc ghi đè dữ liệu trong các ô.
+### Tab `Bài test hoàn thành`
+
+22 cột, từ A đến V:
+
+| Cột | Nội dung |
+|---|---|
+| A | Ngày hoàn thành (UTC) |
+| B | Nút thắt ưu tiên |
+| C–G | Điểm · Chưa dám nói / Chưa quen dùng / Chưa có chỗ dùng / Chưa giữ được nhịp / Chưa biết điều chỉnh |
+| H–V | Câu 01–15 (ghi `Có` / `Không`) |
+
+- Mỗi dòng là một bài đã hoàn thành. Không ghi tên, email hoặc mã liên kết với danh sách nhận quà.
+- Nếu người làm đổi “Nút thắt ưu tiên” sau khi xem kết quả, dòng của lượt làm đó được cập nhật (nhận diện trong cùng lượt bằng mốc thời gian hoàn thành), không nhân bản dòng.
+- Làm lại từ đầu tạo một dòng mới.
+
+### Tab `Email nhận quà`
+
+| Cột | Nội dung |
+|---|---|
+| A | Ngày đăng ký |
+| B | Email nhận quà |
+| C | Tên (không bắt buộc) |
+
+- Danh sách riêng, không có kết quả bài test hoặc mã liên kết.
+- Email trùng được cập nhật vào dòng hiện có thay vì thêm dòng mới.
+- Email được thu thập để sau này gửi nội dung hữu ích cho học viên; website không tự động gửi email.
+
+### Định dạng
+
+Tab `Bài test hoàn thành` dùng header xanh đậm `#3D5A6B`, tab `Email nhận quà` dùng header hồng đậm `#874353`, chữ trắng in đậm, hàng tiêu đề cao và wrap chữ, cố định hàng tiêu đề (tab bài test cố định thêm 2 cột đầu), bộ lọc, độ rộng cột theo mẫu. Dữ liệu hiện có trong các ô không bị thay đổi.
+
+Mở `https://TEN-MIEN-CUA-BAN.vercel.app/api/health` sau khi deploy để API tự tạo 2 tab nếu còn thiếu, ghi hàng tiêu đề và áp dụng định dạng mẫu. Tab `Website` cũ (nếu có) không bị xóa hay ghi đè.
 
 ## 2. Tạo Google Service Account
 
-Không dùng Google API key đã gửi trước đó. Việc ghi dữ liệu cần thông tin xác thực có quyền chỉnh sửa spreadsheet.
+Không dùng Google API key. Việc ghi dữ liệu cần thông tin xác thực có quyền chỉnh sửa spreadsheet.
 
 1. Mở [Google Cloud Console](https://console.cloud.google.com/).
 2. Tạo một Google Cloud Project hoặc chọn project bạn đang dùng.
@@ -49,13 +82,12 @@ Chỉ cần chia sẻ spreadsheet cho Service Account. Không cần chia sẻ qu
 1. Mở [Vercel Dashboard](https://vercel.com/dashboard).
 2. Chọn project của website.
 3. Vào **Settings → Environment Variables**.
-4. Thêm lần lượt ba biến sau:
+4. Thêm hai biến sau:
 
 | Key | Value |
 |---|---|
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | Toàn bộ nội dung file JSON key của Service Account |
 | `GOOGLE_SPREADSHEET_ID` | `1FxPRYdm5_PhLyQkMgyEpypOkF8vjdvsqeO0AMT-QibM` |
-| `GOOGLE_SHEET_TAB` | `Website` |
 
 ### Cách nhập `GOOGLE_SERVICE_ACCOUNT_JSON`
 
@@ -68,7 +100,7 @@ Chỉ cần chia sẻ spreadsheet cho Service Account. Không cần chia sẻ qu
 python -c "import json; print(json.dumps(json.load(open('service-account.json', encoding='utf-8'))))"
 ```
 
-- Chọn **Type = Secret** cho `GOOGLE_SERVICE_ACCOUNT_JSON`; chọn **Config** cho hai biến ID và tên tab.
+- Chọn **Type = Secret** cho `GOOGLE_SERVICE_ACCOUNT_JSON`; chọn **Config** cho `GOOGLE_SPREADSHEET_ID`.
 - Chọn môi trường **Production**. Nên chọn thêm **Preview** nếu bạn muốn thử website trên các bản preview của Vercel.
 - Nhấn **Save**.
 
@@ -78,19 +110,18 @@ python -c "import json; print(json.dumps(json.load(open('service-account.json', 
 
 ### Cách A — Deploy bằng GitHub (khuyến nghị)
 
-1. Giải nén `Tự Học Lab.zip`.
-2. Đưa toàn bộ nội dung bên trong thư mục project lên một GitHub repository riêng.
-3. Trên Vercel chọn **Add New → Project**.
-4. Import repository vừa tạo.
-5. Để **Root Directory** là thư mục gốc chứa `package.json`, `index.html` và `api/`.
-6. Framework Preset chọn **Other** nếu Vercel không tự nhận diện.
-7. Không cần Build Command riêng. Vercel sẽ cài package `googleapis` từ `package.json` và nhận diện `api/submit.js` là Serverless Function.
-8. Deploy.
-9. Mở `https://TEN-MIEN-CUA-BAN.vercel.app/api/health` để xác nhận cấu hình. Khi `"ok": true`, mới thực hiện test gửi kết quả.
+1. Đưa toàn bộ nội dung trong thư mục project lên GitHub repository riêng.
+2. Trên Vercel chọn **Add New → Project**.
+3. Import repository vừa tạo.
+4. Để **Root Directory** là thư mục gốc chứa `package.json`, `index.html` và `api/`.
+5. Framework Preset chọn **Other** nếu Vercel không tự nhận diện.
+6. Không cần Build Command riêng. Vercel sẽ cài package `googleapis` từ `package.json`, nhận diện `api/submit.js` là Serverless Function và phục vụ file PDF tĩnh.
+7. Deploy.
+8. Mở `https://TEN-MIEN-CUA-BAN.vercel.app/api/health` để xác nhận cấu hình và thiết lập 2 tab. Khi `"ok": true`, mới thực hiện test gửi kết quả.
 
 ### Cách B — Deploy bằng terminal
 
-Cài Node.js 20 trở lên, giải nén ZIP, mở terminal tại thư mục có `package.json`, rồi chạy:
+Cài Node.js 20 trở lên, mở terminal tại thư mục có `package.json`, rồi chạy:
 
 ```bash
 npm install
@@ -109,39 +140,35 @@ Mỗi khi sửa code và push lên GitHub (hoặc chạy deploy lại bằng CLI
 ## 5. Cách website ghi nhận kết quả
 
 1. Học viên hoàn thành 5 nhóm, tổng cộng 15 câu hỏi.
-2. Website gửi kết quả tới `/api/submit`.
-3. API ghi một dòng gồm thời gian hoàn thành UTC, mã lượt, mã trình duyệt ẩn danh, tổng lựa chọn, nút thắt ưu tiên, điểm từng nhóm và 15 câu trả lời.
-4. Email để trống ban đầu. Nếu học viên nhập email ở bước quà, API cập nhật email vào đúng dòng theo mã lượt làm bài. Không tạo thêm dòng mới.
-5. Nếu học viên làm lại, hệ thống tạo dòng mới. Lựa chọn ưu tiên thay đổi sau khi xem kết quả sẽ cập nhật dòng hiện tại, không nhân bản lượt làm.
-
-### Nhận diện lượt làm lại
-
-- Cùng trình duyệt/thiết bị: sử dụng mã ẩn danh trong `localStorage` để nhận diện lượt sau.
-- Khác thiết bị: nếu học viên dùng cùng email, API có thể đối chiếu email khi email được cung cấp và đánh dấu lượt lặp lại.
-- Nếu học viên đổi thiết bị, xóa dữ liệu trình duyệt và không cung cấp email thì không có cách chắc chắn biết đó là cùng một người. Đây là giới hạn của việc không yêu cầu đăng nhập.
+2. Ngay khi xem kết quả, website gửi kết quả tới `/api/submit` (`action: "saveResult"`).
+3. API ghi một dòng vào tab `Bài test hoàn thành`: thời gian hoàn thành UTC, nút thắt ưu tiên, điểm từng nhóm và 15 câu trả lời. Không kèm tên, email, mã trình duyệt hay mã lượt làm bài.
+4. Nếu học viên đổi “Nút thắt ưu tiên” trong lúc xem kết quả, dòng của lượt đó được cập nhật theo mốc thời gian hoàn thành.
+5. Ở bước quà, học viên điền tên (không bắt buộc) và email. Khi bấm **Nhận hai món quà**, website lưu kết quả (nếu chưa xong) rồi gửi `action: "saveEmail"` tới `/api/submit`.
+6. API ghi ngày đăng ký, email và tên vào tab `Email nhận quà` (email trùng thì cập nhật dòng cũ).
+7. Ngay sau khi lưu thành công, trang cuối hiện nút **Tải Playbook** (file `Tu-Hoc-Lab-Playbook-5-Nut-That.pdf`) và **Vào nhóm Telegram** (`https://t.me/+clKv-4U3emRlZTJl`).
 
 ## 6. Kiểm tra kết nối API và Google Sheets
 
-Sau khi deploy phiên bản mới và cấu hình Environment Variables, mở đường dẫn sau trên trình duyệt (thay bằng domain Vercel thật của bạn). Chỉ cần mở một lần để định dạng lại tab hiện có; có thể tải lại trang để xác nhận `sheetDesign.applied` là `true` (việc áp dụng lại vẫn an toàn cho dữ liệu):
+Sau khi deploy và cấu hình Environment Variables, mở:
 
 ```text
 https://TEN-MIEN-CUA-BAN.vercel.app/api/health
 ```
 
-Endpoint GET `/api/health` kiểm tra lần lượt và, khi tab `Website` đã có hàng tiêu đề, tự áp dụng giao diện sáng (không thay đổi nội dung ô):
+Endpoint GET `/api/health` kiểm tra và báo cáo:
 
 - Function có chạy hay không.
-- Ba Environment Variables có tồn tại hay không (không trả về giá trị bí mật).
+- Hai Environment Variables có tồn tại hay không (không trả về giá trị bí mật).
 - JSON Service Account có hợp lệ và đủ trường hay không.
 - Google có chấp nhận xác thực hay không.
 - Service Account có đọc được đúng spreadsheet hay không.
-- Service Account có quyền chỉnh sửa hay không (kiểm tra bằng cách ghi lại đúng giá trị frozen-row hiện có, không thay đổi dữ liệu trong sheet).
-- Tab `Website` và hàng tiêu đề đã tồn tại hay chưa.
-- Định dạng sáng đã được áp dụng hay chưa (`sheetDesignApplied`).
+- Tab `Bài test hoàn thành` và `Email nhận quà` đã có hàng tiêu đề đúng mẫu chưa (endpoint tự tạo tab/tiêu đề còn thiếu).
+- Định dạng theo mẫu đã được áp dụng chưa (`sheetDesignApplied`).
+- Service Account có quyền chỉnh sửa hay không (kiểm tra bằng cách ghi lại đúng giá trị frozen-row hiện có, không thay đổi dữ liệu).
 
 ### Kết quả kết nối thành công
 
-Bạn cần nhận JSON có `"ok": true`. Khi tab Website đã tồn tại và có header, kết quả còn cần có `"sheetDesign": { "applied": true }` (hoặc `checks.sheetDesignApplied: true`):
+Bạn cần nhận JSON có `"ok": true` và `"sheetDesign": { "applied": true }` (tương đương `checks.sheetDesignApplied: true`):
 
 ```json
 {
@@ -150,19 +177,23 @@ Bạn cần nhận JSON có `"ok": true`. Khi tab Website đã tồn tại và c
     "function": true,
     "environment": {
       "GOOGLE_SERVICE_ACCOUNT_JSON": true,
-      "GOOGLE_SPREADSHEET_ID": true,
-      "GOOGLE_SHEET_TAB": true
+      "GOOGLE_SPREADSHEET_ID": true
     },
     "credentialsJsonValid": true,
     "serviceAccountFieldsValid": true,
     "googleAuthentication": true,
     "spreadsheetReadable": true,
-    "spreadsheetWritable": true
+    "spreadsheetWritable": true,
+    "quizTabExists": true,
+    "quizHeaderExists": true,
+    "emailTabExists": true,
+    "emailHeaderExists": true,
+    "sheetDesignApplied": true
   }
 }
 ```
 
-Đây là các trường minh họa cần đối chiếu; phản hồi thực tế còn có `requestId`, tên spreadsheet và trạng thái tab. `targetTabExists: false` không phải lỗi nếu tab chưa được tạo — API sẽ tạo tab `Website` ở lần lưu đầu.
+Đây là các trường minh họa cần đối chiếu; phản hồi thực tế còn có `requestId`, tên spreadsheet, thông tin 2 tab và danh sách cột đã định dạng.
 
 ### Nếu `ok: false`, xử lý theo `errorCode`
 
@@ -176,30 +207,26 @@ Bạn cần nhận JSON có `"ok": true`. Khi tab Website đã tồn tại và c
 | `SHEET_PERMISSION_DENIED` | Kiểm tra đúng `client_email` của JSON mới đã được Share đúng spreadsheet với quyền **Editor**. |
 | `SPREADSHEET_NOT_FOUND_OR_NOT_SHARED` | Kiểm tra Spreadsheet ID và quyền chia sẻ. Google đôi khi trả 404 nếu tài khoản không có quyền truy cập file. |
 
-**Cách dán JSON vào Vercel:** mở file key JSON vừa tải, copy toàn bộ từ `{` đến `}` và dán nguyên vào Value của `GOOGLE_SERVICE_ACCOUNT_JSON`. Không tự viết lại JSON, không thêm dấu `\` ở cuối dòng, không bọc toàn bộ bằng một cặp dấu nháy và không gửi key vào chat. Các chuỗi `\n` bên trong trường `private_key` của file JSON gốc là bình thường; không tự thay chúng thành xuống dòng thật bên trong chuỗi JSON.
+**Cách dán JSON vào Vercel:** mở file key JSON vừa tải, copy toàn bộ từ `{` đến `}` và dán nguyên vào Value của `GOOGLE_SERVICE_ACCOUNT_JSON`. Không tự viết lại JSON, không thêm dấu `\` ở cuối dòng, không bọc toàn bộ bằng một cặp dấu nháy và không gửi key vào chat.
 
-Sau khi thay Environment Variables hoặc tạo key mới, bấm **Redeploy** để deployment lấy giá trị mới. Đảm bảo bạn đang mở domain của đúng deployment và chọn đúng môi trường Production/Preview khi khai báo biến.
+Sau khi thay Environment Variables hoặc tạo key mới, bấm **Redeploy** để deployment lấy giá trị mới.
 
 ### Test luồng ghi thật
 
 1. Trước tiên, phải có `/api/health` trả `"ok": true`.
 2. Mở website, hoàn thành cả 5 nhóm câu hỏi.
-3. Kiểm tra tab `Website` có một dòng mới.
-4. Nhập email tại bước quà; kiểm tra email được cập nhật vào dòng đó, không tạo dòng khác. Có thể bỏ qua email để xác minh cột Email để trống.
-5. Làm lại bài test để xác minh dòng mới và cờ lượt lặp lại.
+3. Kiểm tra tab `Bài test hoàn thành` có một dòng mới.
+4. Đổi “Nút thắt ưu tiên” rồi kiểm tra cùng dòng đó được cập nhật, không thêm dòng.
+5. Làm lại bài test để xác minh có dòng mới.
+6. Ở bước quà, điền tên và email → bấm **Nhận hai món quà**.
+7. Kiểm tra tab `Email nhận quà` có dòng mới; tab `Bài test hoàn thành` không chứa tên hay email.
+8. Kiểm tra trang cuối có nút tải Playbook PDF và nút mở nhóm Telegram.
 
-Nếu health check báo lỗi, mở Vercel → Project → **Logs / Runtime Logs**, lọc function `/api/health` hoặc `/api/submit`. Dùng `requestId` trong JSON để đối chiếu đúng lần gọi. Chỉ gửi lại cho người hỗ trợ phần JSON phản hồi đã loại bỏ mọi thông tin nhạy cảm; tuyệt đối không gửi private key, access token hay toàn bộ Service Account JSON.
-
-## 7. Các cột trong Google Sheets
-
-Tab `Website` có 29 cột: thời gian, mã lượt, mã người dùng ẩn danh, email, số thứ tự lượt làm, cờ lượt lặp lại, tổng câu đã chọn, nút thắt ưu tiên, 5 cột điểm theo nhóm, 15 cột câu trả lời và trạng thái lưu. Giao diện mới dùng header xanh pastel, chữ xanh than, hàng dữ liệu trắng/xanh rất nhạt xen kẽ, cột có độ rộng riêng, hàng đầu được cố định, bộ lọc, điểm có thang màu dịu, lượt lặp lại màu vàng nhạt và trạng thái đã lưu màu xanh lá nhạt.
-
-## Bảo mật và quyền riêng tư
+## 7. Bảo mật và quyền riêng tư
 
 - `GOOGLE_SERVICE_ACCOUNT_JSON` chỉ được đọc trong Vercel Function ở phía server.
 - Trình duyệt chỉ gọi endpoint cùng domain `/api/submit`; không nhận private key hay Google API key.
-- API chỉ chấp nhận POST, kiểm tra cấu trúc câu trả lời và từ chối Origin khác domain khi request có Origin header.
+- API chỉ chấp nhận POST, kiểm tra cấu trúc câu trả lời/email và từ chối Origin khác domain khi request có Origin header.
+- Kết quả bài làm được lưu ẩn danh, tách khỏi danh sách email; bảng tính không lưu mã thiết bị hay mã liên kết giữa hai danh sách.
 - Không commit file Service Account JSON, `.env` hoặc private key vào GitHub.
-- Website ghi nhận mã trình duyệt ẩn danh và email chỉ khi học viên tự nguyện nhập. Bạn nên cập nhật thông báo quyền riêng tư của website để nói rõ mục đích lưu và cách liên hệ/xóa dữ liệu nếu cần.
-
-Lưu ý: endpoint công khai vẫn có thể bị lạm dụng bằng các request tự động ngoài trình duyệt. Nếu website được quảng bá rộng hoặc xuất hiện spam, nên bổ sung Cloudflare Turnstile và rate limit ở server.
+- Endpoint công khai vẫn có thể bị lạm dụng bằng các request tự động ngoài trình duyệt. Nếu website được quảng bá rộng hoặc xuất hiện spam, nên bổ sung Cloudflare Turnstile và rate limit ở server.
